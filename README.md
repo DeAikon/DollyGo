@@ -6,13 +6,13 @@
 ![License](https://img.shields.io/github/license/DeAikon/DollyGo?style=flat)
 ![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-333?style=flat)
 ![Dependencies](https://img.shields.io/badge/Dependencies-stdlib%20only-2ea44f?style=flat)
-![Version](https://img.shields.io/badge/Version-1.0.0-blue?style=flat)
+![Version](https://img.shields.io/badge/Version-1.1.0-blue?style=flat)
 
 DollyGo is a single-binary CLI that builds one Android release APK, generates one APK per channel with VasDolly, and verifies every output before reporting success.
 
 - **Language**: Go 1.24 (standard library only; the bundled `VasDolly.jar` is used at runtime)
 - **Category**: Android multi-channel APK tool
-- **Version**: v1.0.0
+- **Version**: v1.1.0
 - **UI language**: English by default; `--lzh` switches all user-facing text to Chinese
 - **Platforms**: macOS and Linux (arm64 / amd64). Windows is not supported because process-group termination is Unix-specific.
 - **Target project safety**: DollyGo never edits the target project's source, Gradle files, or signing configuration. Gradle itself still writes build outputs and caches under the project (`<module>/build/`, `.gradle/`) because a release build is performed.

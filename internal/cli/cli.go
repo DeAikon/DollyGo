@@ -11,7 +11,7 @@ import (
 )
 
 // Version 是工具版本号（help 头部与 README 体现，见 R21）。
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 // Options 是解析后的命令行参数。
 type Options struct {

@@ -6,13 +6,13 @@
 ![License](https://img.shields.io/github/license/DeAikon/DollyGo?style=flat)
 ![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-333?style=flat)
 ![Dependencies](https://img.shields.io/badge/Dependencies-stdlib%20only-2ea44f?style=flat)
-![Version](https://img.shields.io/badge/Version-1.0.0-blue?style=flat)
+![Version](https://img.shields.io/badge/Version-1.1.0-blue?style=flat)
 
 DollyGo 是一个单文件 CLI：构建一次 Android release APK，使用 VasDolly 为每个渠道生成 APK，并在报告成功前逐个校验产物。
 
 - **使用语言**：Go 1.24（仅标准库；运行时会使用内置的 `VasDolly.jar`）
 - **工具类别**：Android 多渠道打包工具
-- **版本**：v1.0.0
+- **版本**：v1.1.0
 - **界面语言**：默认英文；加 `--lzh` 全部切换为中文
 - **目标平台**：macOS、Linux（arm64 / amd64）。不支持 Windows，因为进程组终止依赖 Unix 语义
 - **对目标项目的写入范围**：DollyGo 不修改目标项目的源码、Gradle 文件或签名配置；但执行 release 构建时，Gradle 仍会在项目内写入 `<module>/build/`、`.gradle/` 等构建产物与缓存
