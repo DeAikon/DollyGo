@@ -1,13 +1,14 @@
-// Gradle init script：只读打印 :app 的 versionName / versionCode，不修改项目任何文件。
-// 用法：./gradlew -q --no-configuration-cache -I <this> :app:printAppVersion
+// Gradle init script：只读列举所有 application 模块及其版本信息，不修改项目任何文件。
+// 用法：./gradlew -q --no-configuration-cache -I <this> printAppModules
 gradle.allprojects { p ->
-    p.afterEvaluate {
-        if (p.plugins.hasPlugin('com.android.application')) {
-            p.tasks.register('printAppVersion') {
-                doLast {
-                    def android = p.extensions.getByName('android')
-                    println "VERSION_NAME=${android.defaultConfig.versionName}"
-                    println "VERSION_CODE=${android.defaultConfig.versionCode}"
+    if (p == p.rootProject) {
+        p.tasks.register('printAppModules') {
+            doLast {
+                p.rootProject.allprojects { sp ->
+                    if (sp.plugins.hasPlugin('com.android.application')) {
+                        def android = sp.extensions.getByName('android')
+                        println "APP_MODULE=" + sp.path + "\t" + sp.name + "\t" + sp.projectDir.absolutePath + "\t" + android.defaultConfig.versionName + "\t" + android.defaultConfig.versionCode
+                    }
                 }
             }
         }

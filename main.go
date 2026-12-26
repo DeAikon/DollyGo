@@ -189,24 +189,43 @@ func run() int {
 		fmt.Fprintln(w, i18n.M.ChannelsFailedLine+cerr.Error())
 		return report.Preflight
 	}
-	if perr := validatePrefix(opts.Prefix); perr != nil {
-		sp.Fail(i18n.M.PrefixInvalid)
-		report.Emit(report.Result{Success: false, Branch: curBranch, Error: "preflight: " + perr.Error(), DurationMs: ms()}, jsonOut)
-		fmt.Fprintln(w, i18n.M.PrefixInvalidLine+perr.Error())
-		return report.Preflight
+	if strings.TrimSpace(opts.Prefix) != "" {
+		if perr := validatePrefix(opts.Prefix); perr != nil {
+			sp.Fail(i18n.M.PrefixInvalid)
+			report.Emit(report.Result{Success: false, Branch: curBranch, Error: "preflight: " + perr.Error(), DurationMs: ms()}, jsonOut)
+			fmt.Fprintln(w, i18n.M.PrefixInvalidLine+perr.Error())
+			return report.Preflight
+		}
 	}
 	jobs := resolveJobs(opts.Jobs, len(channels))
 
-	// 采集版本信息（Gradle init script，只读）。
-	versionName, versionCode, verr := project.ReadVersion(ctx, projectRoot, res.InitScriptPath)
-	if verr != nil {
-		sp.Fail(i18n.M.VerReadFailed)
-		report.Emit(report.Result{Success: false, Branch: curBranch, Error: "preflight: read version: " + verr.Error(), DurationMs: ms()}, jsonOut)
-		fmt.Fprintln(w, i18n.M.ReadVerFailedLine+verr.Error())
+	// 采集模块与版本信息（Gradle init script，只读；发现与版本合并为单次调用）。
+	modules, merr := project.ListAppModules(ctx, projectRoot, res.InitScriptPath)
+	if merr != nil {
+		sp.Fail(i18n.M.ModulesFailed)
+		report.Emit(report.Result{Success: false, Branch: curBranch, Error: "preflight: list app modules: " + merr.Error(), DurationMs: ms()}, jsonOut)
+		fmt.Fprintln(w, i18n.M.ModulesFailedLine+merr.Error())
 		return report.Preflight
 	}
+	module, selErr := selectAppModule(modules, opts, reader, w, sp)
+	if selErr != nil {
+		sp.Fail(i18n.M.ModulesFailed)
+		report.Emit(report.Result{Success: false, Branch: curBranch, Error: "preflight: " + selErr.Error(), DurationMs: ms()}, jsonOut)
+		fmt.Fprintln(w, i18n.M.ModulesFailedLine+selErr.Error())
+		return report.Preflight
+	}
+	if module.VersionName == "" || module.VersionCode == 0 {
+		sp.Fail(i18n.M.VerReadFailed)
+		report.Emit(report.Result{Success: false, Branch: curBranch, Error: fmt.Sprintf("preflight: read version: module %s has no VERSION_NAME/VERSION_CODE", module.Path), DurationMs: ms()}, jsonOut)
+		fmt.Fprintln(w, i18n.M.ReadVerFailedLine+fmt.Sprintf("module %s has no VERSION_NAME/VERSION_CODE", module.Path))
+		return report.Preflight
+	}
+	versionName, versionCode := module.VersionName, module.VersionCode
+	if strings.TrimSpace(opts.Prefix) == "" {
+		opts.Prefix = module.Name
+	}
 	commits, _ := project.RecentCommits(ctx, projectRoot, 5)
-	signing := project.ParseSigning(projectRoot)
+	signing := project.ParseSigning(module.Dir)
 	sp.Success(i18n.M.VerReadDone)
 
 	outputDir := opts.OutputDir
@@ -219,6 +238,7 @@ func run() int {
 	// 确认展示。
 	cli.Display(w, cli.DisplayInfo{
 		ProjectRoot:    projectRoot,
+		Module:         module.Path,
 		ChannelsSource: srcDesc,
 		ChannelsCount:  len(channels),
 		Channels:       channels,
@@ -291,7 +311,7 @@ func run() int {
 		fmt.Fprintln(w, i18n.M.CreateLogFailedLine+logErr.Error())
 		return report.Internal
 	}
-	baseApk, err := build.AssembleRelease(ctx, projectRoot, gradleLog)
+	baseApk, err := build.AssembleRelease(ctx, projectRoot, module.TaskPath("assembleRelease"), module.ReleaseApk(), gradleLog)
 	_ = gradleLog.Close()
 	if err != nil {
 		sp.Fail(fmt.Sprintf(i18n.M.BuildFailedFmt, gradleLogPath))
@@ -347,7 +367,7 @@ func run() int {
 	for i, batch := range batches {
 		dir := filepath.Join(genRoot, fmt.Sprintf("batch-%d", i))
 		for _, ch := range batch {
-			src := filepath.Join(dir, ch+"-"+vasdolly.BaseApkName)
+			src := filepath.Join(dir, ch+"-"+filepath.Base(baseApk))
 			name := fmt.Sprintf("%s_%s_%s(%d).apk", opts.Prefix, ch, vnUnderscore, versionCode)
 			dst := filepath.Join(outputDir, name)
 			if err := moveFile(src, dst); err != nil {
@@ -396,6 +416,41 @@ func run() int {
 	fmt.Fprintln(w, cli.Paint(cli.CatSummary, fmt.Sprintf(i18n.M.SummaryOutput, outputDir)))
 	fmt.Fprintln(w, cli.Paint(cli.CatSummary, fmt.Sprintf(i18n.M.SummaryDuration, (time.Duration(base.DurationMs)*time.Millisecond).String())))
 	return report.OK
+}
+
+// selectAppModule 在候选 application 模块中确定本次打包模块。
+// 0 个 → 报错；1 个 → 静默选用；多个 → 交互选择（--yes 下直接报错）。
+// 交互前暂停 spinner，选择后恢复（避免动画与提示混行）。
+func selectAppModule(modules []project.AppModule, opts *cli.Options, reader *bufio.Reader, w io.Writer, sp *progress.Spinner) (project.AppModule, error) {
+	switch len(modules) {
+	case 0:
+		return project.AppModule{}, fmt.Errorf("no Android application module found (com.android.application)")
+	case 1:
+		return modules[0], nil
+	}
+	if opts.Yes {
+		paths := make([]string, len(modules))
+		for i, m := range modules {
+			paths[i] = m.Path
+		}
+		return project.AppModule{}, fmt.Errorf("multiple application modules found %v; re-run without --yes to select one interactively", paths)
+	}
+	sp.Stop()
+	defer sp.Start(i18n.M.StepReadingVer)
+	options := make([]string, len(modules))
+	for i, m := range modules {
+		options[i] = m.Path
+	}
+	sel, err := cli.PromptSelect(reader, w, i18n.M.SelectModuleTitle, options)
+	if err != nil {
+		return project.AppModule{}, fmt.Errorf("module selection: %w", err)
+	}
+	for _, m := range modules {
+		if m.Path == sel {
+			return m, nil
+		}
+	}
+	return project.AppModule{}, fmt.Errorf("internal: selected module %q not found", sel)
 }
 
 func langFromArgs(args []string) i18n.Lang {

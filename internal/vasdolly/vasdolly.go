@@ -3,7 +3,7 @@
 // 关键事实（已核实 VasDolly 3.0.6 源码）：
 //   - CLI **失败也返回退出码 0**（Main 无 System.exit，异常仅打印后 return）。
 //     因此生成成功与否**不能依赖退出码**，必须以「预期输出文件是否存在」为准。
-//   - 输出命名：<channel>-<baseApkName>（基础包 app-release.apk → Xiaomi-app-release.apk）。
+//   - 输出命名：<channel>-<baseApkName>（baseApkName 取 baseApk 的文件名）。
 //   - get -c 输出：`Channel: <渠道>,len=<长度>`；无渠道时实测为 `Channel: ,len=0`（**仍返回 0**）。
 //   - get -s 输出：`signature mode:V2`。
 package vasdolly
@@ -26,9 +26,6 @@ import (
 	"github.com/DeAikon/DollyGo/internal/i18n"
 	"github.com/DeAikon/DollyGo/internal/proc"
 )
-
-// BaseApkName 是目标项目 release 基础包的固定文件名。
-const BaseApkName = "app-release.apk"
 
 var (
 	// 渠道名允许为空（无渠道的 apk 实测输出 `Channel: ,len=0`），由校验阶段判定不符。
@@ -166,9 +163,10 @@ func (r *Runner) putBatch(ctx context.Context, baseApk, dir string, channels []s
 		return fmt.Errorf("batch [%s]: jvm non-zero exit: %v | output: %s", joined, err, oneLine(out))
 	}
 
+	baseName := filepath.Base(baseApk)
 	var missing []string
 	for _, ch := range channels {
-		p := filepath.Join(dir, ch+"-"+BaseApkName)
+		p := filepath.Join(dir, ch+"-"+baseName)
 		if fi, statErr := os.Stat(p); statErr != nil || fi.Size() == 0 {
 			missing = append(missing, ch)
 		}

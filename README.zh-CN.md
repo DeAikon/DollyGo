@@ -15,7 +15,7 @@ DollyGo 是一个单文件 CLI：构建一次 Android release APK，使用 VasDo
 - **版本**：v1.0.0
 - **界面语言**：默认英文；加 `--lzh` 全部切换为中文
 - **目标平台**：macOS、Linux（arm64 / amd64）。不支持 Windows，因为进程组终止依赖 Unix 语义
-- **对目标项目的写入范围**：DollyGo 不修改目标项目的源码、Gradle 文件或签名配置；但执行 release 构建时，Gradle 仍会在项目内写入 `app/build/`、`.gradle/` 等构建产物与缓存
+- **对目标项目的写入范围**：DollyGo 不修改目标项目的源码、Gradle 文件或签名配置；但执行 release 构建时，Gradle 仍会在项目内写入 `<module>/build/`、`.gradle/` 等构建产物与缓存
 
 ---
 
@@ -24,9 +24,9 @@ DollyGo 是一个单文件 CLI：构建一次 Android release APK，使用 VasDo
 1. 前置检查：项目目录、可执行的 `gradlew`、`java`、`git` 以及已释放的内置资源。
 2. 分支校验：仅在传入 `-b/--branch` 且能读取当前分支时执行。
 3. 读取渠道清单（内置清单或 `-c/--channels-file`），并校验渠道名。
-4. 通过只读的 Gradle init script 读取 `versionName` / `versionCode`。
-5. 展示项目、提交与签名信息，并进行两次确认（`--yes` 跳过）。
-6. 执行 `./gradlew --no-daemon clean :app:assembleRelease`。
+4. 通过单次只读的 Gradle init script 发现所有 `com.android.application` 模块并读取其 `versionName` / `versionCode`（仅一个模块时静默选用，多个时交互选择；无模块或 `--yes` 下存在多个模块时以 exit `1` 失败）。
+5. 展示项目、所选模块、提交与签名信息，并进行两次确认（`--yes` 跳过）。
+6. 对所选模块执行 `./gradlew --no-daemon clean <模块路径>:assembleRelease`（根模块为 `:assembleRelease`）。
 7. 要求基础包为 V2/V3 签名。
 8. 使用 VasDolly 并行生成渠道包。
 9. 重命名为 `{prefix}_{渠道}_{versionName 的 . 替换为 _}({versionCode}).apk`，并移动到输出目录。
@@ -36,9 +36,9 @@ DollyGo 是一个单文件 CLI：构建一次 Android release APK，使用 VasDo
 
 - Go 1.24+（仅构建时需要）。
 - `java`（JDK）与 `git` 在 `PATH` 中。
-- 目标项目根目录必须包含可执行的 `gradlew`，并且存在 `app` 模块。
+- 目标项目根目录必须包含可执行的 `gradlew`，并且至少存在一个 `com.android.application` 模块（无模块时以 exit `1` 失败；`--yes` 模式下要求恰好一个；多个模块需要交互选择）。
 - 目标项目必须具备可用的 release 签名配置，且 `assembleRelease` 能成功执行。
-- 基础包预期位于 `app/build/outputs/apk/release/app-release.apk`。
+- 基础包预期位于 `<模块目录>/build/outputs/apk/release/<模块名>-release.apk`（如 `app/build/outputs/apk/release/app-release.apk`）。
 - 生成渠道包要求基础包使用 V2 或 V3 签名；仅 V1 签名的 APK 会被拒绝。
 
 ## 安装 / 构建
@@ -84,8 +84,8 @@ dollygo -p <项目路径> [选项]
 | `-b, --branch <name>` | 否 | 当前分支 | 当前分支不匹配时终止（exit `7`）；无法读取当前分支时跳过校验 |
 | `-o, --output-dir <dir>` | 否 | `~/multi_channel_build` | 渠道包输出目录（支持 `~`） |
 | `--jobs <n>` | 否 | `min(4, 渠道数)` | 并行路数；必须 `>= 1`，且会被限制为不超过渠道数 |
-| `--prefix <name>` | 否 | `app` | 渠道包文件名前缀；不能为空，且不能包含 `/`、`\` 或空白字符 |
-| `--yes` | 否 | 关 | 非交互模式，跳过两次确认；缺 `-p` 时直接失败（exit `1`） |
+| `--prefix <name>` | 否 | 所选模块名 | 渠道包文件名前缀；留空表示使用所选模块名；不能包含 `/`、`\` 或空白字符 |
+| `--yes` | 否 | 关 | 非交互模式，跳过两次确认；缺 `-p` 或项目不是恰好一个应用模块时直接失败（exit `1`） |
 | `--json` | 否 | 关 | 在 **stdout** 输出单行 JSON 摘要（除 `--help` 外的所有退出路径）。默认关闭，此时 stdout 无输出 |
 | `--lzh` | 否 | 关 | 以中文显示所有面向用户的文本；JSON 输出始终为英文 |
 | `-h, --help` | 否 | — | 向 **stdout** 打印帮助并退出 `0`（跟随当前语言） |
@@ -115,7 +115,7 @@ dollygo -p /path/to/android-project --yes --lzh
 | 退出码 | 含义 |
 |---|---|
 | `0` | 成功 |
-| `1` | 前置检查失败（缺少 `java` / `git` / 项目目录 / `gradlew` / 渠道文件；渠道名非法；渠道清单为空；`--yes` 模式缺 `-p`） |
+| `1` | 前置检查失败（缺少 `java` / `git` / 项目目录 / `gradlew` / 渠道文件；渠道名非法；渠道清单为空；`--yes` 模式缺 `-p`；未发现应用模块；`--yes` 模式下存在多个应用模块；无法读取模块版本） |
 | `2` | 用户取消（确认时回答 N；SIGINT / SIGTERM） |
 | `3` | 基础包构建失败（`assembleRelease`） |
 | `4` | 渠道包生成失败（包括基础包不是 V2/V3 签名，或预期产物缺失） |
@@ -130,6 +130,7 @@ dollygo -p /path/to/android-project --yes --lzh
 - **stderr**：人类可读的进度、spinner 与交互提示；不要从 stderr 解析结果。
 - TTY 下进度使用莫奈风 256 色配色；非 TTY 或设置 `NO_COLOR` 时自动禁用颜色与动画。
 - 基础包构建的完整 Gradle 日志写入 `<outputDir>/gradle-build.log`，每次运行覆盖。
+- 渠道包写入 `<outputDir>`；同名文件会被覆盖，其余已有文件保持不变（不会清理输出目录）。
 - JSON 键名与 `error` 值始终为英文，不受 `--lzh` 影响。
 
 JSON 字段：
@@ -142,7 +143,7 @@ JSON 字段：
 | `branch` | string | 当前 git 分支 |
 | `baseApk` | string | 构建出的 release 基础包路径 |
 | `outputDir` | string | 渠道包所在目录 |
-| `prefix` | string | 本次使用的文件名前缀 |
+| `prefix` | string | 本次使用的文件名前缀（默认取所选模块名） |
 | `channels` | string[] | 本次请求的渠道 |
 | `verified` | string[] | 通过校验的渠道（成功时出现） |
 | `jobs` | int | 实际并行路数 |
@@ -157,7 +158,7 @@ dollygo -p /path/to/android-project --yes --json
 
 ## 限制
 
-- 当前 Gradle 模块与基础包路径固定为 `:app` 和 `app/build/outputs/apk/release/app-release.apk`。
+- 基础包路径按 `<模块目录>/build/outputs/apk/release/<模块名>-release.apk` 推导；自定义 release 输出名（flavor/variant 或 `archivesBaseName`）不受支持，会表现为构建失败（exit `3`）。
 - 工具会先执行 `clean` 再执行 `assembleRelease`，因此目标项目内已有的构建产物会被清除。
 - 仅支持 macOS 与 Linux。
 - 工具不会创建或修改签名配置；目标项目必须本身就能构建已签名的 release APK。

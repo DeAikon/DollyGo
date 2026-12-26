@@ -55,6 +55,13 @@ type Messages struct {
 	PrefixInvalidLine        string
 	ReadVerFailedLine        string
 
+	// --- 模块发现 / 选择 ---
+	ModulesFailed       string
+	ModulesFailedLine   string
+	SelectModuleTitle   string
+	SelectModulePrompt  string // fmt: 候选数量
+	SelectModuleInvalid string
+
 	// --- 确认 ---
 	ConfirmInfo  string
 	ConfirmStart string
@@ -108,6 +115,7 @@ type Messages struct {
 	SecSource           string
 	SecSigning          string
 	LblProjectPath      string
+	LblModule           string
 	LblChannelsSource   string
 	LblChannelsCount    string
 	LblChannels         string
@@ -157,6 +165,12 @@ var en = &Messages{
 	PrefixInvalidLine:        "Prefix error: ",
 	ReadVerFailedLine:        "Failed to read version info: ",
 
+	ModulesFailed:       "Module discovery failed",
+	ModulesFailedLine:   "Module discovery failed: ",
+	SelectModuleTitle:   "Multiple Android application modules found:",
+	SelectModulePrompt:  "Select module [1-%d]: ",
+	SelectModuleInvalid: "Invalid selection; enter a number from the list.",
+
 	ConfirmInfo:  "Is the information above correct? Continue?",
 	ConfirmStart: "Start the build?",
 	Cancelled:    "Cancelled.",
@@ -202,6 +216,7 @@ var en = &Messages{
 	SecSource:           "[Source]",
 	SecSigning:          "[Signing] (passwords masked)",
 	LblProjectPath:      "  Project path     : ",
+	LblModule:           "  Application module : ",
 	LblChannelsSource:   "  Channels source  : ",
 	LblChannelsCount:    "  Channel count    : ",
 	LblChannels:         "  Channels         : ",
@@ -251,6 +266,12 @@ var zh = &Messages{
 	PrefixInvalidLine:        "前缀错误: ",
 	ReadVerFailedLine:        "读取版本信息失败: ",
 
+	ModulesFailed:       "模块发现失败",
+	ModulesFailedLine:   "模块发现失败: ",
+	SelectModuleTitle:   "发现多个 Android application 模块:",
+	SelectModulePrompt:  "请选择模块 [1-%d]: ",
+	SelectModuleInvalid: "选择无效，请输入列表中的编号。",
+
 	ConfirmInfo:  "以上信息是否正确？是否继续？",
 	ConfirmStart: "是否开始打包？",
 	Cancelled:    "已取消。",
@@ -296,6 +317,7 @@ var zh = &Messages{
 	SecSource:           "【源码信息】",
 	SecSigning:          "【签名信息】（密码已屏蔽）",
 	LblProjectPath:      "  项目路径     : ",
+	LblModule:           "  应用模块     : ",
 	LblChannelsSource:   "  渠道文件来源 : ",
 	LblChannelsCount:    "  渠道数       : ",
 	LblChannels:         "  渠道         : ",

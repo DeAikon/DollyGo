@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/DeAikon/DollyGo/internal/i18n"
@@ -21,6 +22,7 @@ type SigningView struct {
 // DisplayInfo 汇总确认页需要展示的全部信息。
 type DisplayInfo struct {
 	ProjectRoot    string
+	Module         string
 	ChannelsSource string
 	ChannelsCount  int
 	Channels       []string
@@ -44,6 +46,7 @@ func Display(w io.Writer, d DisplayInfo) {
 	fmt.Fprintln(w, Paint(CatTitle, m.DisplayTitle))
 	fmt.Fprintln(w, Paint(CatTitle, m.SecProject))
 	fmt.Fprintln(w, Paint(CatParam, m.LblProjectPath+d.ProjectRoot))
+	fmt.Fprintln(w, Paint(CatParam, m.LblModule+d.Module))
 	fmt.Fprintln(w, Paint(CatParam, m.LblChannelsSource+d.ChannelsSource))
 	fmt.Fprintln(w, Paint(CatParam, fmt.Sprintf("%s%d", m.LblChannelsCount, d.ChannelsCount)))
 	fmt.Fprintln(w, Paint(CatParam, m.LblChannels+strings.Join(d.Channels, ", ")))
@@ -107,5 +110,26 @@ func Confirm(r *bufio.Reader, w io.Writer, question string) (bool, error) {
 		return true, nil
 	default:
 		return false, nil
+	}
+}
+
+// PromptSelect 打印编号选项并读取 1..n 的选择，返回所选值。
+// 空/非法输入要求重试；EOF 返回错误。title 为标题文案，prompt 文案取自 i18n。
+func PromptSelect(r *bufio.Reader, w io.Writer, title string, options []string) (string, error) {
+	fmt.Fprintln(w, title)
+	for i, o := range options {
+		fmt.Fprintf(w, "  %d) %s\n", i+1, o)
+	}
+	for {
+		fmt.Fprintf(w, i18n.M.SelectModulePrompt, len(options))
+		line, err := r.ReadString('\n')
+		if err != nil && line == "" {
+			return "", err
+		}
+		n, convErr := strconv.Atoi(strings.TrimSpace(line))
+		if convErr == nil && n >= 1 && n <= len(options) {
+			return options[n-1], nil
+		}
+		fmt.Fprintln(w, i18n.M.SelectModuleInvalid)
 	}
 }

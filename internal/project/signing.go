@@ -25,10 +25,10 @@ var (
 	reKeyPassword   = regexp.MustCompile(`keyPassword\s+["']([^"']+)["']`)
 )
 
-// ParseSigning 从 <root>/app/build.gradle[.kts] 的 signingConfigs.release 解析签名配置。
+// ParseSigning 从所选模块的 build.gradle[.kts] 中 signingConfigs.release 解析签名配置。
 // 解析失败不阻断主流程（仅返回 Warn），因为渠道打包本身不依赖签名信息。
-func ParseSigning(root string) Signing {
-	src, path, err := readAppGradle(root)
+func ParseSigning(moduleDir string) Signing {
+	src, path, err := readAppGradle(moduleDir)
 	if err != nil {
 		return Signing{Warn: "read " + path + ": " + err.Error()}
 	}
@@ -57,8 +57,8 @@ func ParseSigning(root string) Signing {
 	if s.StoreFile != "" {
 		p := s.StoreFile
 		if !filepath.IsAbs(p) {
-			// storeFile 相对 app/ 目录解析（如 file("../jialeSign.jks")）。
-			p = filepath.Clean(filepath.Join(root, "app", p))
+			// storeFile 相对所选模块目录解析（如 file("../jialeSign.jks")）。
+			p = filepath.Clean(filepath.Join(moduleDir, p))
 		}
 		s.StoreFile = p
 		if _, statErr := os.Stat(p); statErr == nil {
@@ -68,15 +68,15 @@ func ParseSigning(root string) Signing {
 	return s
 }
 
-func readAppGradle(root string) (string, string, error) {
+func readAppGradle(moduleDir string) (string, string, error) {
 	for _, name := range []string{"build.gradle", "build.gradle.kts"} {
-		p := filepath.Join(root, "app", name)
+		p := filepath.Join(moduleDir, name)
 		b, err := os.ReadFile(p)
 		if err == nil {
 			return string(b), p, nil
 		}
 	}
-	return "", filepath.Join(root, "app", "build.gradle"), os.ErrNotExist
+	return "", filepath.Join(moduleDir, "build.gradle"), os.ErrNotExist
 }
 
 // extractBlock 返回 src 中「marker 之后紧跟（可含空白）花括号块」的完整内容（含花括号）。

@@ -20,7 +20,7 @@ type Options struct {
 	Branch       string // -b/--branch        期望分支
 	OutputDir    string // -o/--output-dir    输出目录
 	Jobs         int    // --jobs             并行路数（0 表示自动）
-	Prefix       string // --prefix           文件名前缀（默认 app）
+	Prefix       string // --prefix           文件名前缀（空表示用所选模块名）
 	Yes          bool   // --yes              非交互
 	JSON         bool   // --json             在 stdout 输出单行 JSON 摘要（默认关闭）
 	LZH          bool   // --lzh              以中文显示所有面向用户的文本（默认英文）
@@ -29,7 +29,7 @@ type Options struct {
 
 // Parse 手写解析参数，保持零第三方依赖。支持 `-p v`、`--project v`、`--project=v` 形式。
 func Parse(args []string) (*Options, error) {
-	o := &Options{Prefix: "app"}
+	o := &Options{}
 
 	next := func(flag string, i *int) (string, error) {
 		*i++
@@ -136,7 +136,7 @@ Options:
   -b, --branch <name>         Expected branch; abort if the current branch differs (exit 7)
   -o, --output-dir <dir>      Output directory (default ~/multi_channel_build)
       --jobs <n>              Parallelism (default min(4, channel count); auto-degrades)
-      --prefix <name>         APK filename prefix (default app)
+      --prefix <name>         APK filename prefix (default: selected application module name)
       --yes                   Non-interactive mode; skip all confirmations
                               (fails if --project is missing)
       --json                  Print the result as a single-line JSON summary on
@@ -172,7 +172,7 @@ const helpTextZH = `DollyGo v` + Version + ` - VasDolly 多渠道打包工具
   -b, --branch <name>         期望分支；与当前分支不符则终止（exit 7）
   -o, --output-dir <dir>      渠道包输出目录（默认 ~/multi_channel_build）
       --jobs <n>              并行路数（默认 min(4, 渠道数)；渠道数更少时自动降级）
-      --prefix <name>         渠道包文件名前缀（默认 app）
+      --prefix <name>         渠道包文件名前缀（默认：所选应用模块名）
       --yes                   非交互模式，跳过全部确认（缺 --project 时直接失败）
       --json                  在 stdout 输出单行 JSON 结果摘要（默认关闭；默认 stdout 无输出）
       --lzh                   以中文显示所有面向用户的文本（默认英文）

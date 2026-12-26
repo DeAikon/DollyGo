@@ -15,7 +15,7 @@ DollyGo is a single-binary CLI that builds one Android release APK, generates on
 - **Version**: v1.0.0
 - **UI language**: English by default; `--lzh` switches all user-facing text to Chinese
 - **Platforms**: macOS and Linux (arm64 / amd64). Windows is not supported because process-group termination is Unix-specific.
-- **Target project safety**: DollyGo never edits the target project's source, Gradle files, or signing configuration. Gradle itself still writes build outputs and caches under the project (`app/build/`, `.gradle/`) because a release build is performed.
+- **Target project safety**: DollyGo never edits the target project's source, Gradle files, or signing configuration. Gradle itself still writes build outputs and caches under the project (`<module>/build/`, `.gradle/`) because a release build is performed.
 
 ---
 
@@ -24,9 +24,9 @@ DollyGo is a single-binary CLI that builds one Android release APK, generates on
 1. Preflight: project directory, executable `gradlew`, `java`, `git`, and embedded assets.
 2. Branch check: only when `-b/--branch` is given and the current branch can be read.
 3. Load channels from the built-in list or `-c/--channels-file`, then validate names.
-4. Read `versionName` / `versionCode` through a read-only Gradle init script.
-5. Show project, commit, and signing information; ask for two confirmations (`--yes` skips both).
-6. Run `./gradlew --no-daemon clean :app:assembleRelease`.
+4. Discover every `com.android.application` module and read its `versionName` / `versionCode` through one read-only Gradle init script (one module: used silently; several: interactive choice; zero modules or several with `--yes`: exit `1`).
+5. Show project, selected module, commit, and signing information; ask for two confirmations (`--yes` skips both).
+6. Run `./gradlew --no-daemon clean <module path>:assembleRelease` for the selected module (root module: `:assembleRelease`).
 7. Require the base APK to be V2/V3 signed.
 8. Generate channel APKs with VasDolly in parallel batches.
 9. Rename each APK to `{prefix}_{channel}_{versionName with . replaced by _}({versionCode}).apk` and move it to the output directory.
@@ -36,9 +36,9 @@ DollyGo is a single-binary CLI that builds one Android release APK, generates on
 
 - Go 1.24+ (build only).
 - `java` (JDK) and `git` on `PATH`.
-- The target project root must contain an executable `gradlew` and an `app` module.
+- The target project root must contain an executable `gradlew` and at least one `com.android.application` module (zero modules fail with exit `1`; `--yes` requires exactly one; several trigger an interactive choice otherwise).
 - The target project must have a working release signing configuration; `assembleRelease` must succeed.
-- The base APK is expected at `app/build/outputs/apk/release/app-release.apk`.
+- The base APK is expected at `<module dir>/build/outputs/apk/release/<module name>-release.apk` (e.g. `app/build/outputs/apk/release/app-release.apk`).
 - Channel generation requires the base APK to be signed with V2 or V3; a V1-only APK is rejected.
 
 ## Install / build
@@ -84,8 +84,8 @@ dollygo -p <project-path> [options]
 | `-b, --branch <name>` | No | Current branch | Abort with exit `7` when the current branch differs. If the current branch cannot be read, the check is skipped |
 | `-o, --output-dir <dir>` | No | `~/multi_channel_build` | Output directory for channel APKs (supports `~`) |
 | `--jobs <n>` | No | `min(4, channel count)` | Parallelism; must be `>= 1` and is capped at the channel count |
-| `--prefix <name>` | No | `app` | APK filename prefix; must not be empty or contain `/`, `\`, or whitespace |
-| `--yes` | No | Off | Non-interactive; skips both confirmations. Fails with exit `1` if `--project` is missing |
+| `--prefix <name>` | No | Selected module name | APK filename prefix; empty means the selected module name; must not contain `/`, `\`, or whitespace |
+| `--yes` | No | Off | Non-interactive; skips both confirmations. Fails with exit `1` if `--project` is missing or the project does not have exactly one application module |
 | `--json` | No | Off | Print a single-line JSON summary on **stdout** (on every exit path except `--help`). Default off: stdout is empty |
 | `--lzh` | No | Off | Show all user-facing text in Chinese. JSON output is always English |
 | `-h, --help` | No | — | Print help to **stdout** and exit `0` (follows the current language) |
@@ -115,7 +115,7 @@ dollygo -p /path/to/android-project --yes --lzh
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | Preflight failure (missing `java` / `git` / project / `gradlew` / channels file; invalid channel name; empty channel list; `--yes` without `-p`) |
+| `1` | Preflight failure (missing `java` / `git` / project / `gradlew` / channels file; invalid channel name; empty channel list; `--yes` without `-p`; no application module found; multiple modules with `--yes`; unreadable module version) |
 | `2` | Cancelled by the user (answered N; SIGINT / SIGTERM) |
 | `3` | Base APK build failed (`assembleRelease`) |
 | `4` | Channel generation failed (including a base APK that is not V2/V3 signed, or a missing expected output) |
@@ -130,6 +130,7 @@ dollygo -p /path/to/android-project --yes --lzh
 - **stderr**: human-readable progress, spinners, and prompts. Do not scrape stderr for results.
 - Progress output uses a Monet-style 256-color scheme on a TTY; color and animation are disabled for non-TTY output or when `NO_COLOR` is set.
 - The full Gradle output of the base build is written to `<outputDir>/gradle-build.log` and overwritten on each run.
+- Channel APKs are written to `<outputDir>`; files with the same name are overwritten, other existing files are left untouched (the directory is not cleaned).
 - JSON keys and `error` values are always English, regardless of `--lzh`.
 
 JSON fields:
@@ -142,7 +143,7 @@ JSON fields:
 | `branch` | string | Current git branch |
 | `baseApk` | string | Path to the built release base APK |
 | `outputDir` | string | Directory containing the channel APKs |
-| `prefix` | string | Filename prefix used |
+| `prefix` | string | Filename prefix used (defaults to the selected module name) |
 | `channels` | string[] | Channels requested for this run |
 | `verified` | string[] | Channels that passed verification (present on success) |
 | `jobs` | int | Parallelism used |
@@ -157,7 +158,7 @@ dollygo -p /path/to/android-project --yes --json
 
 ## Limitations
 
-- The Gradle module and APK path are currently fixed to `:app` and `app/build/outputs/apk/release/app-release.apk`.
+- The base APK path is derived as `<module dir>/build/outputs/apk/release/<module name>-release.apk`; a customized release output name (flavor/variant or `archivesBaseName`) is not supported and surfaces as a build failure (exit `3`).
 - The tool runs `clean` before `assembleRelease`, so existing build outputs in the target project are removed.
 - Only macOS and Linux are supported.
 - The tool does not create or modify signing configuration; the target project must already be able to build a signed release APK.
