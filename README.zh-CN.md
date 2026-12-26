@@ -43,6 +43,41 @@ DollyGo 是一个单文件 CLI：构建一次 Android release APK，使用 VasDo
 
 ## 安装 / 构建
 
+### 下载预编译二进制
+
+GitHub Releases 会发布由 `Release binaries` GitHub Actions 工作流（`.github/workflows/release.yml`）交叉编译的二进制：`dollygo-darwin-amd64`、`dollygo-darwin-arm64`、`dollygo-linux-amd64`、`dollygo-linux-arm64`，以及 `SHA256SUMS`。
+
+- Releases 页面：<https://github.com/DeAikon/DollyGo/releases>
+- 最新版资源地址前缀：`https://github.com/DeAikon/DollyGo/releases/latest/download/`
+- 指定版本资源地址前缀（示例）：`https://github.com/DeAikon/DollyGo/releases/download/v1.1.0/`
+
+| 资源 | 平台 | 架构 |
+|---|---|---|
+| `dollygo-darwin-arm64` | macOS | arm64（Apple Silicon） |
+| `dollygo-darwin-amd64` | macOS | amd64（Intel） |
+| `dollygo-linux-amd64` | Linux | amd64 |
+| `dollygo-linux-arm64` | Linux | arm64 |
+| `SHA256SUMS` | — | 所有资源的 SHA-256 校验和 |
+
+示例（macOS Apple Silicon）：
+
+```bash
+curl -fLO https://github.com/DeAikon/DollyGo/releases/latest/download/dollygo-darwin-arm64
+curl -fLO https://github.com/DeAikon/DollyGo/releases/latest/download/SHA256SUMS
+grep ' dollygo-darwin-arm64$' SHA256SUMS | shasum -a 256 -c -
+chmod +x dollygo-darwin-arm64
+```
+
+Linux 上使用 `sha256sum -c -` 替代 `shasum -a 256 -c -` 校验。
+
+若二进制通过浏览器下载，macOS Gatekeeper 可能拦截首次运行：
+
+```bash
+xattr -d com.apple.quarantine dollygo-darwin-arm64
+```
+
+### 从源码构建
+
 ```bash
 git clone https://github.com/DeAikon/DollyGo.git
 cd DollyGo
@@ -50,19 +85,13 @@ go build -o dist/dollygo .
 ./dist/dollygo --help
 ```
 
-交叉编译（静态链接，无 CGO）：
+交叉编译（静态链接，无 CGO；产物名与 GitHub Releases 资产一致）：
 
 ```bash
 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o dist/dollygo-darwin-arm64 .
 CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o dist/dollygo-darwin-amd64 .
 CGO_ENABLED=0 GOOS=linux  GOARCH=amd64 go build -o dist/dollygo-linux-amd64 .
 CGO_ENABLED=0 GOOS=linux  GOARCH=arm64 go build -o dist/dollygo-linux-arm64 .
-```
-
-若二进制通过浏览器下载，macOS Gatekeeper 可能拦截首次运行：
-
-```bash
-xattr -d com.apple.quarantine dist/dollygo
 ```
 
 ## 致谢
@@ -162,6 +191,17 @@ dollygo -p /path/to/android-project --yes --json
 - 工具会先执行 `clean` 再执行 `assembleRelease`，因此目标项目内已有的构建产物会被清除。
 - 仅支持 macOS 与 Linux。
 - 工具不会创建或修改签名配置；目标项目必须本身就能构建已签名的 release APK。
+
+## 发布流程
+
+1. 更新 `internal/cli/cli.go` 中的 `const Version` 以及 `README.md`、`README.zh-CN.md` 中的版本徽章与版本值。
+2. 提交并推送版本变更，然后创建并推送 tag `vX.Y.Z`。
+3. 为该 tag 发布 GitHub Release。`Release binaries` 工作流（`.github/workflows/release.yml`）会检出该 tag、编译四个平台二进制、生成 `SHA256SUMS`，并上传到该 Release。
+4. 如需为已有 Release 补充或刷新资产，手动触发工作流：
+
+   ```bash
+   gh workflow run release.yml --ref main -f tag=vX.Y.Z
+   ```
 
 ## 许可证
 

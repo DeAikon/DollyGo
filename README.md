@@ -43,6 +43,41 @@ DollyGo is a single-binary CLI that builds one Android release APK, generates on
 
 ## Install / build
 
+### Download a prebuilt binary
+
+GitHub Releases publish cross-compiled binaries built by the `Release binaries` GitHub Actions workflow (`.github/workflows/release.yml`): `dollygo-darwin-amd64`, `dollygo-darwin-arm64`, `dollygo-linux-amd64`, `dollygo-linux-arm64`, and `SHA256SUMS`.
+
+- Releases page: <https://github.com/DeAikon/DollyGo/releases>
+- Latest asset URL base: `https://github.com/DeAikon/DollyGo/releases/latest/download/`
+- Version-pinned asset URL base (example): `https://github.com/DeAikon/DollyGo/releases/download/v1.1.0/`
+
+| Asset | Platform | Architecture |
+|---|---|---|
+| `dollygo-darwin-arm64` | macOS | arm64 (Apple Silicon) |
+| `dollygo-darwin-amd64` | macOS | amd64 (Intel) |
+| `dollygo-linux-amd64` | Linux | amd64 |
+| `dollygo-linux-arm64` | Linux | arm64 |
+| `SHA256SUMS` | — | SHA-256 checksums for all assets |
+
+Example (macOS Apple Silicon):
+
+```bash
+curl -fLO https://github.com/DeAikon/DollyGo/releases/latest/download/dollygo-darwin-arm64
+curl -fLO https://github.com/DeAikon/DollyGo/releases/latest/download/SHA256SUMS
+grep ' dollygo-darwin-arm64$' SHA256SUMS | shasum -a 256 -c -
+chmod +x dollygo-darwin-arm64
+```
+
+On Linux, verify with `sha256sum -c -` instead of `shasum -a 256 -c -`.
+
+If the binary was downloaded through a browser, macOS Gatekeeper may block the first run:
+
+```bash
+xattr -d com.apple.quarantine dollygo-darwin-arm64
+```
+
+### Build from source
+
 ```bash
 git clone https://github.com/DeAikon/DollyGo.git
 cd DollyGo
@@ -50,19 +85,13 @@ go build -o dist/dollygo .
 ./dist/dollygo --help
 ```
 
-Cross-compile (static, no CGO):
+Cross-compile (static, no CGO; produces the same asset names as GitHub Releases):
 
 ```bash
 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o dist/dollygo-darwin-arm64 .
 CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o dist/dollygo-darwin-amd64 .
 CGO_ENABLED=0 GOOS=linux  GOARCH=amd64 go build -o dist/dollygo-linux-amd64 .
 CGO_ENABLED=0 GOOS=linux  GOARCH=arm64 go build -o dist/dollygo-linux-arm64 .
-```
-
-If the binary was downloaded through a browser, macOS Gatekeeper may block the first run:
-
-```bash
-xattr -d com.apple.quarantine dist/dollygo
 ```
 
 ## Acknowledgements
@@ -162,6 +191,17 @@ dollygo -p /path/to/android-project --yes --json
 - The tool runs `clean` before `assembleRelease`, so existing build outputs in the target project are removed.
 - Only macOS and Linux are supported.
 - The tool does not create or modify signing configuration; the target project must already be able to build a signed release APK.
+
+## Releasing
+
+1. Update `const Version` in `internal/cli/cli.go` and the version badges/values in `README.md` and `README.zh-CN.md`.
+2. Commit and push the version bump, then create and push tag `vX.Y.Z`.
+3. Publish a GitHub Release for the tag. The `Release binaries` GitHub Actions workflow (`.github/workflows/release.yml`) checks out the tag, builds the four binaries, generates `SHA256SUMS`, and uploads them to the release.
+4. To attach or refresh assets for an existing release, trigger the workflow manually:
+
+   ```bash
+   gh workflow run release.yml --ref main -f tag=vX.Y.Z
+   ```
 
 ## License
 

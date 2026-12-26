@@ -32,7 +32,9 @@ the **exit code** is the only machine signal.
 - `git` on `PATH`.
 - Target project root: the directory that contains an **executable** `gradlew` and at least one `com.android.application` module (zero modules fail with exit `1`). With `--yes`, exactly one such module is required (several modules fail with exit `1`; drop `--yes` to select interactively).
 - The target project can build a signed release APK; the base APK must be V2/V3 signed.
-- The `dollygo` binary, executable (`chmod +x`).
+- The `dollygo` binary, executable (`chmod +x`). Prebuilt binaries are published on
+  GitHub Releases: <https://github.com/DeAikon/DollyGo/releases> (assets
+  `dollygo-<os>-<arch>` plus `SHA256SUMS`).
 - macOS: if the binary was downloaded via a browser, Gatekeeper may block the first run —
   clear it with `xattr -d com.apple.quarantine <binary>`.
 
@@ -162,6 +164,11 @@ dollygo -p /path/to/android-project -b release --yes --json   # current branch i
   are rejected, as are duplicate names and an empty channel list (exit `1`).
 
 ## Install
+
+Download the `dollygo` binary from GitHub Releases
+(<https://github.com/DeAikon/DollyGo/releases>): fetch `dollygo-<os>-<arch>` (e.g.
+`dollygo-darwin-arm64`, `dollygo-linux-amd64`), verify it against `SHA256SUMS`, then
+`chmod +x`. Alternatively, build from source with `go build -o dist/dollygo .`.
 
 Place `SKILL.md` in a folder named `dollygo`. To make it discoverable by an agent, copy the
 folder to either location:
