@@ -1,2 +1,8 @@
 .DS_Store
 dist/
+.omp/
+.codegraph/
+.omo/
+.trellis/
+AGENTS.md
+.gitattributes
